@@ -13,6 +13,7 @@ The project is split into two main modules:
 |--------|------|
 | **ObjectStoreDB** | The storage server itself — handles S3 requests (upload, download, delete) |
 | **AdminAPI** | The control plane — manages users, credentials, and permissions |
+| **Object3Studio** | The web UI — React front end for both services (accounts, permissions, uploads, previews) |
 
 The project has **no external dependencies** — files are stored on local disk and metadata lives in **SQLite**, so it runs entirely standalone without Docker or additional services.
 
@@ -94,6 +95,7 @@ The project has **no external dependencies** — files are stored on local disk 
 
 - Java 17+
 - Maven 3.9+
+- Node.js 20+ (for the Object3Studio web UI)
 
 ---
 
@@ -114,6 +116,61 @@ mvn spring-boot:run
 ```
 
 > Both modules share a single SQLite database (`../data.db`), which is created automatically on first run.
+
+### 3) Object3Studio (web UI) — port 5173
+
+With both services running, start the React front end:
+
+```bash
+cd Object3Studio
+npm install      # first run only
+npm run dev
+```
+
+Open `http://localhost:5173` and sign in with the default operator: `admin` / `admin-secret`.
+
+For a production build:
+
+```bash
+cd Object3Studio
+npm run build
+npm run preview   # http://localhost:4173
+```
+
+The dev and preview servers proxy `/s3` → `:8080` and `/admin` → `:8081`, so no CORS configuration is needed.
+
+---
+
+## Ports and processes
+
+| Port | Service | Started by |
+| --- | --- | --- |
+| 8080 | ObjectStoreDB | `mvn spring-boot:run` |
+| 8081 | AdminAPI | `mvn spring-boot:run` |
+| 5173 | Object3Studio dev server | `npm run dev` |
+| 4173 | Object3Studio preview server | `npm run preview` |
+
+Stop a foreground service with `Ctrl+C` in its terminal. On Windows, if a port is still occupied (for example after a crashed or backgrounded process), find and stop the owning process:
+
+```powershell
+# Show what is listening on the app ports
+foreach ($port in 8080, 8081, 5173, 4173) {
+  Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
+    Select-Object LocalPort, OwningProcess
+}
+
+# Stop a process by its PID
+Stop-Process -Id <PID> -Force
+```
+
+To run a server in the background instead of blocking the terminal:
+
+```powershell
+Start-Process -FilePath "npm" -ArgumentList "run", "dev" -WorkingDirectory "D:\projects\Object3\Object3Studio"
+Start-Process -FilePath "npm" -ArgumentList "run", "preview" -WorkingDirectory "D:\projects\Object3\Object3Studio"
+```
+
+The UI can start without the backends, but sign-in and storage operations will fail until `8080` and `8081` are reachable.
 
 ---
 
@@ -295,6 +352,15 @@ Object3/
 │       ├── utils/                 # SignatureUtils (SigV4), AwsChunkedInputStream, FileUtils
 │       ├── dto/                   # Credential, Authorization
 │       └── handeler/              # S3ErrorHandler (XML error responses)
+│
+├── Object3Studio/                 # React web UI (port 5173)
+│   └── src/
+│       ├── components/            # shell, modals, forms, previews, transfer tray
+│       ├── context/               # auth, catalog, transfers, toasts
+│       ├── hooks/                 # signed object actions (download/delete)
+│       ├── lib/                   # crypto, SigV4, AdminAPI client, uploader, storage
+│       ├── pages/                 # Login, Overview, Files, Buckets, Access, Activity, Settings
+│       └── styles/                # global design system
 │
 └── AdminAPI/                      # Control plane (port 8081)
     └── src/main/java/org/shalash/adminapi/

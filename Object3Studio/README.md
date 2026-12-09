@@ -35,11 +35,43 @@ Open `http://localhost:5173`.
 For a production build:
 
 ```bash
+cd Object3Studio
 npm run build
 npm run preview   # http://localhost:4173
 ```
 
 Both the dev and preview servers proxy `/s3` → `:8080` and `/admin` → `:8081`, so there are no CORS issues.
+
+## Ports and processes
+
+| Port | Service | Started by |
+| --- | --- | --- |
+| 8080 | ObjectStoreDB | `mvn spring-boot:run` |
+| 8081 | AdminAPI | `mvn spring-boot:run` |
+| 5173 | Vite dev server | `npm run dev` |
+| 4173 | Vite preview server | `npm run preview` |
+
+Stop a foreground service with `Ctrl+C` in its terminal. On Windows, if a port is still occupied (for example after a crashed or backgrounded process), find and stop the owning process:
+
+```powershell
+# Show what is listening on the app ports
+foreach ($port in 8080, 8081, 5173, 4173) {
+  Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
+    Select-Object LocalPort, OwningProcess
+}
+
+# Stop a process by its PID
+Stop-Process -Id <PID> -Force
+```
+
+The frontend can start without the backends, but sign-in and storage operations will fail until `8080` and `8081` are reachable.
+
+To run a server in the background instead of blocking the terminal:
+
+```powershell
+Start-Process -FilePath "npm" -ArgumentList "run", "dev" -WorkingDirectory "D:\projects\Object3\Object3Studio"
+Start-Process -FilePath "npm" -ArgumentList "run", "preview" -WorkingDirectory "D:\projects\Object3\Object3Studio"
+```
 
 ## Configuration
 
